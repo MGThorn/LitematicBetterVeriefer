@@ -60,7 +60,6 @@ import net.minecraft.world.entity.animal.fish.TropicalFish;
 import net.minecraft.world.entity.animal.frog.Tadpole;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -1034,29 +1033,30 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
         this.getProfiler().push("render_block");
         try
         {
-            RenderShape renderType = state.getRenderShape();
+            boolean result;
 
-            if (renderType == RenderShape.MODEL)
+            BlockStateModel model = this.getModelForState(state);
+
+            if (model != null)
             {
-                boolean result;
-
-//                this.blockModelRenderer.setSeed(state.getSeed(pos));
-//                List<BlockStateModelPart> parts = this.getModelParts(pos, state, this.blockModelRenderer.getRandom());
-                BlockStateModel model = this.getModelForState(state);
-
                 result = this.getBlockRenderer().tessellateBlock(world, state, pos, offset, model, state.getSeed(pos), output);
                 System.out.printf("renderBlock(): result [%s]\n", result);
-
-                // TODO --> For testing the Vanilla Block Model Renderer
-                /*
-                BlockModelRenderer.enableBrightnessCache();
-                this.blockRenderManager.renderBlock(state, pos, world, matrixStack, bufferBuilderIn, true, Random.create(state.getRenderingSeed(pos)));
-                result = true;
-                BlockModelRenderer.disableBrightnessCache();
-                 */
-
-                this.getProfiler().pop();
             }
+            else
+            {
+                result = false;
+                System.out.printf("renderBlock(): result [%s]\n", result);
+            }
+
+            // TODO --> For testing the Vanilla Block Model Renderer
+            /*
+            BlockModelRenderer.enableBrightnessCache();
+            this.blockRenderManager.renderBlock(state, pos, world, matrixStack, bufferBuilderIn, true, Random.create(state.getRenderingSeed(pos)));
+            result = true;
+            BlockModelRenderer.disableBrightnessCache();
+             */
+
+            this.getProfiler().pop();
         }
         catch (Throwable throwable)
         {
@@ -1217,6 +1217,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
     }
 
     @Override
+    @Nullable
     public BlockStateModel getModelForState(BlockState state)
     {
         return BlockModelCacheSchematic.INSTANCE.fetchBlockStateModel(state);
@@ -1227,21 +1228,34 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
     {
         List<BlockStateModelPart> parts = new ArrayList<>();
         BlockStateModel model = this.getModelForState(state);
-        model.collectParts(rand, parts);
 
-        if (parts.isEmpty())
+        if (model != null)
         {
-			// Try Fallback Blocks first.
-	        model = this.getModelForState(this.getFallbackState(state));
             model.collectParts(rand, parts);
-        }
 
-		if (parts.isEmpty())
-		{
-			model = this.getModelForState(state.getBlock().defaultBlockState());
-            model.collectParts(rand, parts);
-			LOGGER.warn("getModelParts: Invalid Block Model for block at [{}] with state [{}]; Attempting to reset to default.", pos.toShortString(), state.toString());
-		}
+            if (parts.isEmpty())
+            {
+                // Try Fallback Blocks first.
+                model = this.getModelForState(this.getFallbackState(state));
+
+                if (model != null)
+                {
+                    model.collectParts(rand, parts);
+                }
+            }
+
+            if (parts.isEmpty())
+            {
+                model = this.getModelForState(state.getBlock().defaultBlockState());
+
+                if (model != null)
+                {
+                    model.collectParts(rand, parts);
+                }
+
+                LOGGER.warn("getModelParts: Invalid Block Model for block at [{}] with state [{}]; Attempting to reset to default.", pos.toShortString(), state.toString());
+            }
+        }
 
         return parts;
     }
@@ -1428,7 +1442,9 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
             List<BlockEntity> tiles = chunkMeshData.getBlockEntities();
             List<BlockEntity> noCullTiles = chunkMeshData.getNoCullBlockEntities();
 
-            if (!tiles.isEmpty() && !noCullTiles.isEmpty())
+//            LOGGER.error("[WorldRenderer] prepareBlockEntities(): Chunk: [{}] // tiles: [{}], noCullTiles: [{}]", chunkRenderer.chunkPosition.toString(), tiles.size(), noCullTiles.size());
+
+            if (!tiles.isEmpty() || !noCullTiles.isEmpty())
             {
 //                final BlockPos chunkOrigin = chunkRenderer.getOrigin();
                 final ChunkPos chunkPos = chunkRenderer.getChunkPos();
@@ -1451,6 +1467,8 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
                         {
                             continue;
                         }
+
+//                        LOGGER.warn("[WorldRenderer] prepareBlockEntities(): type: [{}], pos: [{}], level: [{}]", BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(te.getType()).toString(), te.getBlockPos(), te.getLevel().dimension().identifier().toString());
 
                         try
                         {
@@ -1475,6 +1493,8 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
                         {
                             continue;
                         }
+
+//                        LOGGER.warn("[WorldRenderer] prepareBlockEntities(): [NO-CULL] type: [{}], pos: [{}], level: [{}]", BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(te.getType()).toString(), te.getBlockPos(), te.getLevel().dimension().identifier().toString());
 
                         try
                         {

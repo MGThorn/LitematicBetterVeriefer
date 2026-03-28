@@ -98,7 +98,7 @@ public interface IWorldSchematicRenderer
 
 	boolean hasQuadsForModelPart(BlockStateModelPart modelPart, BlockState state, @Nullable Direction side);
 
-	BlockStateModel getModelForState(BlockState state);
+	@Nullable BlockStateModel getModelForState(BlockState state);
 
 	List<BlockStateModelPart> getModelParts(BlockPos pos, BlockState state, RandomSource rand);
 

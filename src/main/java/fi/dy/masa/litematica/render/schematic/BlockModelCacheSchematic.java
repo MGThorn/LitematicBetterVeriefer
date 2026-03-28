@@ -236,6 +236,7 @@ public class BlockModelCacheSchematic
 		return this.fluidModelCache.size();
 	}
 
+	@Nullable
 	public BlockStateModel fetchBlockStateModel(BlockState state)
 	{
 		BlockStateModel model;
@@ -262,7 +263,8 @@ public class BlockModelCacheSchematic
 			return model;
 		}
 
-		return ((IMixinBlockStateModelSet) this.blockStateModelSet).litematica_getMissingModel();
+//		return ((IMixinBlockStateModelSet) this.blockStateModelSet).litematica_getMissingModel();
+		return null;
 	}
 
 	public boolean checkBlockStateModel(BlockStateModel model)
@@ -296,6 +298,7 @@ public class BlockModelCacheSchematic
 		return part.getQuads(face);
 	}
 
+	@Nullable
 	public BlockModel fetchBlockModel(BlockState state)
 	{
 		BlockModel model;
@@ -322,13 +325,25 @@ public class BlockModelCacheSchematic
 			return model;
 		}
 
-		return new BlockStateModelWrapper(this.fetchBlockStateModel(state), this.blockColors.getTintSources(state), MATRIX);
+		BlockStateModel stateModel = this.fetchBlockStateModel(state);
+
+		if (stateModel != null)
+		{
+			return new BlockStateModelWrapper(stateModel, this.blockColors.getTintSources(state), MATRIX);
+		}
+
+		return null;
 	}
 
 	public void updateBlockRenderState(final BlockModelRenderState renderState, final BlockState state, final BlockDisplayContext context)
 	{
 		renderState.clear();
-		this.fetchBlockModel(state).update(renderState, state, context, 42L);
+		BlockModel model = this.fetchBlockModel(state);
+
+		if (model != null)
+		{
+			model.update(renderState, state, context, 42L);
+		}
 	}
 
 	public void updateItemFrameRenderState(final BlockModelRenderState renderState, final boolean glowing, boolean map)
@@ -336,6 +351,7 @@ public class BlockModelCacheSchematic
 		this.updateBlockRenderState(renderState, BlockStateDefinitions.getItemFrameFakeState(glowing, map), ItemFrameRenderer.BLOCK_DISPLAY_CONTEXT);
 	}
 
+	@Nullable
 	public FluidModel fetchFluidModel(FluidState state)
 	{
 		FluidModel model;
@@ -363,6 +379,7 @@ public class BlockModelCacheSchematic
 			return model;
 		}
 
-		return ((IMixinFluidStateModelSet) this.fluidStateModelSet).litematica_getMissingModel();
+//		return ((IMixinFluidStateModelSet) this.fluidStateModelSet).litematica_getMissingModel();
+		return  null;
 	}
 }

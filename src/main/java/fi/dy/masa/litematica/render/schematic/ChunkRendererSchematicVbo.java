@@ -884,11 +884,7 @@ public class ChunkRendererSchematicVbo implements AutoCloseable
         boolean schematicHasAir = stateSchematic.isAir();
         boolean missing = false;
 
-        if (clientHasAir && schematicHasAir)
-        {
-            return;
-        }
-
+        if (clientHasAir && schematicHasAir) { return; }
         LOGGER.warn("[VBO] renderBlocksAndOverlay() pos [{}], stateSchematic: [{}]", pos.toShortString(), stateSchematic.toString());
         this.getProfiler().push("render_build");
         this.overlayColor = null;
@@ -896,12 +892,14 @@ public class ChunkRendererSchematicVbo implements AutoCloseable
         // Schematic has a block, client has air
         if (clientHasAir || (stateSchematic != stateClient && Configs.Visuals.RENDER_COLLIDING_SCHEMATIC_BLOCKS.getBooleanValue()))
         {
+            final boolean hasTE = stateSchematic.hasBlockEntity();
+
             if (stateSchematic.isSolidRender())
             {
                 visGraph.setOpaque(pos);
             }
 
-            if (stateSchematic.hasBlockEntity())
+            if (hasTE)
             {
                 LOGGER.warn("[VBO] addBlockEntity - state [{}]", stateSchematic.toString());
                 this.addBlockEntity(pos, chunkMeshData);
@@ -911,8 +909,7 @@ public class ChunkRendererSchematicVbo implements AutoCloseable
             // TODO change when the fluids become separate
             FluidState fluidState = stateSchematic.getFluidState();
 
-            if (!fluidState.isEmpty() &&
-                Configs.Visuals.ENABLE_SCHEMATIC_FLUIDS.getBooleanValue())
+            if (!fluidState.isEmpty() && Configs.Visuals.ENABLE_SCHEMATIC_FLUIDS.getBooleanValue())
             {
                 this.getProfiler().popPush("render_build_fluids");
                 int offsetY = ((pos.getY() >> 4) << 4) - this.position.getY();
@@ -931,7 +928,7 @@ public class ChunkRendererSchematicVbo implements AutoCloseable
                 this.worldRenderer.renderFluid(this.schematicWorldView, stateSchematic, fluidState, pos, fluidOutput, offsetY);
             }
 
-            if (stateSchematic.getRenderShape() != RenderShape.INVISIBLE)
+            if (stateSchematic.getRenderShape() == RenderShape.MODEL)
             {
                 this.getProfiler().popPush("render_build_blocks");
 //                ChunkSectionLayer layer = translucent ? ChunkSectionLayer.TRANSLUCENT : ItemBlockRenderTypes.getChunkRenderType(stateSchematic);
@@ -1471,12 +1468,15 @@ public class ChunkRendererSchematicVbo implements AutoCloseable
 
             if (tesr != null)
             {
-                chunkMeshData.addBlockEntity(te);
+                final boolean noCull = tesr.shouldRenderOffScreen();
 
-                // noCullingTE
                 if (tesr.shouldRenderOffScreen())
                 {
                     chunkMeshData.addNoCullBlockEntity(te);
+                }
+                else
+                {
+                    chunkMeshData.addBlockEntity(te);
                 }
             }
         }
