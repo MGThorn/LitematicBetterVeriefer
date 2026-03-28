@@ -81,7 +81,6 @@ import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.config.Hotkeys;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.mixin.entity.IMixinEntity;
-import fi.dy.masa.litematica.mixin.render.IMixinGameRenderer;
 import fi.dy.masa.litematica.render.IWorldSchematicRenderer;
 import fi.dy.masa.litematica.util.IAvatarInvoker;
 import fi.dy.masa.litematica.util.IEntityInvoker;
@@ -95,17 +94,12 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 {
     private static final Logger LOGGER = Litematica.LOGGER;
     private final Minecraft mc;
-    private final BlockModelRendererSchematic blockModelRenderer;
-    private final BlockEntityRenderDispatcher blockEntityRenderManager;
-    private final EntityRenderDispatcher entityRenderManager;
 //    private final Set<BlockEntity> blockEntities;
     private final List<ChunkRendererSchematicVbo> renderInfos;
-    private final SchematicRenderState schematicRenderState;
+    private SchematicRenderState schematicRenderState;
     private Set<ChunkRendererSchematicVbo> chunksToUpdate;
     private WorldSchematic world;
     private ChunkRenderDispatcherSchematic chunkRendererDispatcher;
-    private FluidRenderer fluidRenderer;
-    private FogRenderer fogRenderer;
     private GpuBufferSlice vanillaFogBuffer;
     private ProfilerFiller profiler;
     private double lastCameraChunkUpdateX;
@@ -141,11 +135,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 //	    this.blockEntities = new HashSet<>();
 	    this.renderInfos = new ArrayList<>(1024);
         this.renderedEntities = new HashMap<>();
-        this.blockModelRenderer = new BlockModelRendererSchematic();
-        this.blockEntityRenderManager = mc.getBlockEntityRenderDispatcher();
-        this.entityRenderManager = mc.getEntityRenderDispatcher();
-        this.fogRenderer = ((IMixinGameRenderer) mc.gameRenderer).litematica_getFogRenderer();
-		this.schematicRenderState = new SchematicRenderState();
+		this.schematicRenderState = this.getSchematicRenderState();
 	    this.chunksToUpdate = new LinkedHashSet<>();
         this.profiler = null;
         this.vanillaFogBuffer = null;
@@ -226,25 +216,42 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
     @Override
     public BlockModelRendererSchematic getBlockRenderer()
     {
-        return this.blockModelRenderer;
+        return BlockModelCacheSchematic.INSTANCE.blockModelRenderer();
     }
 
     @Override
     public BlockEntityRenderDispatcher getBlockEntityRenderer()
     {
-        return this.blockEntityRenderManager;
+        return BlockModelCacheSchematic.INSTANCE.blockEntityRenderer();
     }
 
     @Override
     public FluidRenderer getFluidRenderer()
     {
-        return this.fluidRenderer;
+        return BlockModelCacheSchematic.INSTANCE.fluidRenderer();
     }
 
     @Override
     public EntityRenderDispatcher getEntityRenderer()
     {
-        return this.entityRenderManager;
+        return BlockModelCacheSchematic.INSTANCE.entityRenderer();
+    }
+
+    @Override
+    public FogRenderer getFogRenderer()
+    {
+        return BlockModelCacheSchematic.INSTANCE.fogRenderer();
+    }
+
+    @Override
+    public SchematicRenderState getSchematicRenderState()
+    {
+        if (this.schematicRenderState == null)
+        {
+            this.schematicRenderState = new SchematicRenderState();
+        }
+
+        return this.schematicRenderState;
     }
 
     @Override
@@ -285,12 +292,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 
     protected GpuBufferSlice getEmptyFogBuffer()
     {
-        if (this.fogRenderer == null)
-        {
-            this.fogRenderer = ((IMixinGameRenderer) this.mc.gameRenderer).litematica_getFogRenderer();
-        }
-
-        return this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE);
+        return this.getFogRenderer().getBuffer(FogRenderer.FogMode.NONE);
     }
 
     @Override
@@ -325,12 +327,11 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
                 this.renderDispatcher.stopWorkerThreads();
             }
 
-            this.fluidRenderer = null;
             this.renderDispatcher = null;
             this.profiler = null;
 
 			this.clearWorldRenderStates();
-            this.schematicRenderState.clearChunkFixUniform();
+            this.getSchematicRenderState().clearChunkFixUniform();
 
             if (this.vanillaFogBuffer != null)
             {
@@ -380,15 +381,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 //                this.blockEntities.clear();
 //            }
 
-            if (BlockModelCacheSchematic.INSTANCE.modelManager() == null)
-            {
-                BlockModelCacheSchematic.INSTANCE.onReloadResources();
-            }
-
-            if (this.fluidRenderer == null)
-            {
-                this.fluidRenderer = new FluidRenderer(BlockModelCacheSchematic.INSTANCE.fluidStateModelSet());
-            }
+            BlockModelCacheSchematic.INSTANCE.onLoadRenderers();
 
             this.chunkRendererDispatcher = new ChunkRenderDispatcherSchematic(this.world, this.renderDistanceChunks, this, this.renderChunkFactory);
             this.renderEntitiesStartupCounter = 2;
@@ -868,17 +861,17 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
         if (startedDrawing)
         {
             profiler.popPush("fill_uniforms");
-            this.schematicRenderState.chunkFixUniform.fillBuffer(atlasWidth, atlasHeight, 1.0f);
+            this.getSchematicRenderState().chunkFixUniform.fillBuffer(atlasWidth, atlasHeight, 1.0f);
             GpuBufferSlice[] transformSlices = RenderSystem.getDynamicUniforms()
                                                            .writeTransforms(
                                                                    transformValues.toArray(new DynamicUniforms.Transform[0])
                                                            );
 
             profiler.popPush("fill_batch_draw");
-            this.schematicRenderState.batchDraw = new ChunkRenderBatchDraw(blockAtlas, renderMap,
+            this.getSchematicRenderState().batchDraw = new ChunkRenderBatchDraw(blockAtlas, renderMap,
                                                       renderCollidingBlocks, renderAsTranslucent, indexCount,
                                                       transformSlices,
-                                                      this.schematicRenderState.chunkFixUniform.getCurrentBuffer()
+                                                      this.getSchematicRenderState().chunkFixUniform.getCurrentBuffer()
             );
             this.shouldDraw = true;
         }
@@ -892,13 +885,13 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
     public void drawBlockLayerGroup(ChunkSectionLayerGroup group, @Nullable GpuSampler sampler)
     {
         LOGGER.warn("[WorldRenderer] drawBlockLayerGroup() [{}]", group.label());
-        if (this.schematicRenderState.hasBatchDraw() && this.shouldDraw)
+        if (this.getSchematicRenderState().hasBatchDraw() && this.shouldDraw)
         {
             this.profiler.push(Reference.MOD_ID + "_batch_draw_" + group.label());
 
             // Disable fog in the Schematic World
             RenderSystem.setShaderFog(this.getEmptyFogBuffer());
-            this.schematicRenderState.getBatchDraw().draw(group, sampler, this.profiler);
+            this.getSchematicRenderState().getBatchDraw().draw(group, sampler, this.profiler);
             RenderSystem.setShaderFog(this.vanillaFogBuffer);
 
             this.profiler.pop();
@@ -908,39 +901,39 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
     @Override
     public ChunkFixUniform getChunkFixUniform()
     {
-        return this.schematicRenderState.chunkFixUniform;
+        return this.getSchematicRenderState().chunkFixUniform;
     }
 
     @Override
     public void clearChunkFixUniform()
     {
-        this.schematicRenderState.clearChunkFixUniform();
+        this.getSchematicRenderState().clearChunkFixUniform();
     }
 
     @Override
 	public void clearWorldRenderStates()
 	{
-		this.schematicRenderState.clear();
+		this.getSchematicRenderState().clear();
 	}
 
     @Override
 	public void updateCameraState(Camera camera, float tickProgress, CameraRenderState cameraState)
 	{
-        this.schematicRenderState.cameraState.initialized = cameraState.initialized;
-        this.schematicRenderState.cameraState.blockPos = cameraState.blockPos;
-        this.schematicRenderState.cameraState.pos = cameraState.pos;
-        this.schematicRenderState.cameraState.xRot = cameraState.xRot;
-        this.schematicRenderState.cameraState.yRot = cameraState.yRot;
-        this.schematicRenderState.cameraState.orientation = cameraState.orientation;
-        this.schematicRenderState.cameraState.isPanoramicMode = cameraState.isPanoramicMode;
-        this.schematicRenderState.cameraState.cullFrustum = cameraState.cullFrustum;
-        this.schematicRenderState.cameraState.fogType = cameraState.fogType;
-        this.schematicRenderState.cameraState.fogData = cameraState.fogData;
-        this.schematicRenderState.cameraState.hudFov = cameraState.hudFov;
-        this.schematicRenderState.cameraState.depthFar = cameraState.depthFar;
-        this.schematicRenderState.cameraState.projectionMatrix = cameraState.projectionMatrix;
-        this.schematicRenderState.cameraState.viewRotationMatrix = cameraState.viewRotationMatrix;
-        this.schematicRenderState.cameraState.entityRenderState = cameraState.entityRenderState;
+        this.getSchematicRenderState().cameraState.initialized = cameraState.initialized;
+        this.getSchematicRenderState().cameraState.blockPos = cameraState.blockPos;
+        this.getSchematicRenderState().cameraState.pos = cameraState.pos;
+        this.getSchematicRenderState().cameraState.xRot = cameraState.xRot;
+        this.getSchematicRenderState().cameraState.yRot = cameraState.yRot;
+        this.getSchematicRenderState().cameraState.orientation = cameraState.orientation;
+        this.getSchematicRenderState().cameraState.isPanoramicMode = cameraState.isPanoramicMode;
+        this.getSchematicRenderState().cameraState.cullFrustum = cameraState.cullFrustum;
+        this.getSchematicRenderState().cameraState.fogType = cameraState.fogType;
+        this.getSchematicRenderState().cameraState.fogData = cameraState.fogData;
+        this.getSchematicRenderState().cameraState.hudFov = cameraState.hudFov;
+        this.getSchematicRenderState().cameraState.depthFar = cameraState.depthFar;
+        this.getSchematicRenderState().cameraState.projectionMatrix = cameraState.projectionMatrix;
+        this.getSchematicRenderState().cameraState.viewRotationMatrix = cameraState.viewRotationMatrix;
+        this.getSchematicRenderState().cameraState.entityRenderState = cameraState.entityRenderState;
 	}
 
     @Override
@@ -1051,7 +1044,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 //                List<BlockStateModelPart> parts = this.getModelParts(pos, state, this.blockModelRenderer.getRandom());
                 BlockStateModel model = this.getModelForState(state);
 
-                result = this.blockModelRenderer.tessellateBlock(world, state, pos, offset, model, state.getSeed(pos), output);
+                result = this.getBlockRenderer().tessellateBlock(world, state, pos, offset, model, state.getSeed(pos), output);
                 System.out.printf("renderBlock(): result [%s]\n", result);
 
                 // TODO --> For testing the Vanilla Block Model Renderer
@@ -1084,20 +1077,15 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
             // Pre-fetch
             FluidModel model = BlockModelCacheSchematic.INSTANCE.fetchFluidModel(fluidState);
 
-            if (this.fluidRenderer == null)
-            {
-                this.fluidRenderer = new FluidRenderer(BlockModelCacheSchematic.INSTANCE.fluidStateModelSet());
-            }
-
             if (offsetY != 0.0f)
             {
-                IFluidRendererInvoker invoker = (IFluidRendererInvoker) this.fluidRenderer;
+                IFluidRendererInvoker invoker = (IFluidRendererInvoker) this.getFluidRenderer();
                 invoker.litematica$setOffsetY(offsetY);
                 invoker.litematica$tesselate(world, pos, output, blockState, fluidState);
             }
             else
             {
-                this.fluidRenderer.tesselate(world, pos, output, blockState, fluidState);
+                this.getFluidRenderer().tesselate(world, pos, output, blockState, fluidState);
             }
         }
         catch (Exception e)
@@ -1276,7 +1264,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
             double cameraY = camera.position().y;
             double cameraZ = camera.position().z;
 
-            this.entityRenderManager.prepare(camera, this.mc.crosshairPickEntity);
+            this.getEntityRenderer().prepare(camera, this.mc.crosshairPickEntity);
             this.countEntitiesTotal = 0;
             this.countEntitiesRendered = 0;
             this.countEntitiesHidden = 0;
@@ -1286,7 +1274,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
             LayerRange layerRange = DataManager.getRenderLayerRange();
 
             profiler.popPush("entities_iterate");
-            this.schematicRenderState.entityStates.clear();
+            this.getSchematicRenderState().entityStates.clear();
 
             for (ChunkRendererSchematicVbo chunkRenderer : this.renderInfos)
             {
@@ -1334,11 +1322,11 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
                         {
                             ((IAvatarInvoker) ple).litematica$tryUpdateSkin();
 
-                            EntityRenderState state = ((IEntityRendererInvoker) this.entityRenderManager).litematica_getRenderStateNullSafe(entityTmp, tickProgress);
+                            EntityRenderState state = ((IEntityRendererInvoker) this.getEntityRenderer()).litematica_getRenderStateNullSafe(entityTmp, tickProgress);
 
                             if (state != null)
                             {
-                                this.schematicRenderState.entityStates.add(state);
+                                this.getSchematicRenderState().entityStates.add(state);
                                 this.renderedEntities.put(entityTmp.position(), entityTmp.getUUID());
                                 ++this.countEntitiesRendered;
                             }
@@ -1348,7 +1336,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 						continue;
 					}
 
-                    boolean shouldRender = this.entityRenderManager.shouldRender(entityTmp, frustum, cameraX, cameraY, cameraZ);
+                    boolean shouldRender = this.getEntityRenderer().shouldRender(entityTmp, frustum, cameraX, cameraY, cameraZ);
 
                     if (shouldRender)
                     {
@@ -1372,8 +1360,8 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
                             }
                         }
 
-						EntityRenderState state = this.entityRenderManager.extractEntity(entityTmp, tickProgress);
-						this.schematicRenderState.entityStates.add(state);
+						EntityRenderState state = this.getEntityRenderer().extractEntity(entityTmp, tickProgress);
+						this.getSchematicRenderState().entityStates.add(state);
 
                         this.renderedEntities.put(entityTmp.position(), entityTmp.getUUID());
                         ++this.countEntitiesRendered;
@@ -1393,7 +1381,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 	public void renderEntities(Camera camera, Frustum frustum, PoseStack matrices, LevelRenderState renderStates, SubmitNodeCollector queue, ProfilerFiller profiler)
 	{
         LOGGER.warn("[WorldRenderer] renderEntities()");
-        if (this.schematicRenderState.entityStates.isEmpty())
+        if (this.getSchematicRenderState().entityStates.isEmpty())
         {
             return;
         }
@@ -1405,11 +1393,11 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 
 		profiler.push("render_entities");
 
-		for (EntityRenderState state : this.schematicRenderState.entityStates)
+		for (EntityRenderState state : this.getSchematicRenderState().entityStates)
 		{
             if (state != null)      // This should never be NULL
             {
-                this.entityRenderManager.submit(state, this.schematicRenderState.cameraState, state.x - cameraX, state.y - cameraY, state.z - cameraZ, matrices, queue);
+                this.getEntityRenderer().submit(state, this.getSchematicRenderState().cameraState, state.x - cameraX, state.y - cameraY, state.z - cameraZ, matrices, queue);
             }
 		}
 
@@ -1427,10 +1415,10 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
         double cameraY = camera.position().y;
         double cameraZ = camera.position().z;
 
-        this.blockEntityRenderManager.prepare(camera.position());
+        this.getBlockEntityRenderer().prepare(camera.position());
         LayerRange layerRange = DataManager.getRenderLayerRange();
         this.profiler = profiler;
-        this.schematicRenderState.tileEntityStates.clear();
+        this.getSchematicRenderState().tileEntityStates.clear();
 
         profiler.popPush("block_entities_iteration");
         for (ChunkRendererSchematicVbo chunkRenderer : this.renderInfos)
@@ -1468,8 +1456,8 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
                         {
                             matrices.pushPose();
                             matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
-                            BlockEntityRenderState state = this.blockEntityRenderManager.tryExtractRenderState(te, tickProgress, null);
-							this.schematicRenderState.tileEntityStates.add(state);
+                            BlockEntityRenderState state = this.getBlockEntityRenderer().tryExtractRenderState(te, tickProgress, null);
+							this.getSchematicRenderState().tileEntityStates.add(state);
 							// Ignore crumbling, because there is no point in the Schem World.
                             matrices.popPose();
                         }
@@ -1492,8 +1480,8 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
                         {
                             matrices.pushPose();
                             matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
-                            BlockEntityRenderState state = this.blockEntityRenderManager.tryExtractRenderState(te, tickProgress, null);
-                            this.schematicRenderState.tileEntityStates.add(state);
+                            BlockEntityRenderState state = this.getBlockEntityRenderer().tryExtractRenderState(te, tickProgress, null);
+                            this.getSchematicRenderState().tileEntityStates.add(state);
                             matrices.popPose();
                         }
                         catch (Exception err)
@@ -1539,7 +1527,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 	public void renderBlockEntities(Camera camera, Frustum frustum, PoseStack matrices, LevelRenderState renderStates, SubmitNodeCollector queue, ProfilerFiller profiler)
 	{
         LOGGER.warn("[WorldRenderer] renderBlockEntities()");
-        if (this.schematicRenderState.tileEntityStates.isEmpty())
+        if (this.getSchematicRenderState().tileEntityStates.isEmpty())
         {
             return;
         }
@@ -1551,14 +1539,14 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 
 		profiler.push("render_block_entities");
 
-		for (BlockEntityRenderState state : this.schematicRenderState.tileEntityStates)
+		for (BlockEntityRenderState state : this.getSchematicRenderState().tileEntityStates)
 		{
             if (state != null)      // This should never be NULL
             {
                 BlockPos pos = state.blockPos;
                 matrices.pushPose();
                 matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
-                this.blockEntityRenderManager.submit(state, matrices, queue, this.schematicRenderState.cameraState);
+                this.getBlockEntityRenderer().submit(state, matrices, queue, this.getSchematicRenderState().cameraState);
                 matrices.popPose();
             }
 		}
@@ -1616,6 +1604,6 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
     @Override
     public void reloadBlockRenderManager()
 	{
-		this.blockModelRenderer.reload();
+		this.getBlockRenderer().reload();
 	}
 }

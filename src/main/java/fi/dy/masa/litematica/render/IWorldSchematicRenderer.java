@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
@@ -33,6 +34,7 @@ import net.minecraft.world.phys.Vec3;
 import fi.dy.masa.malilib.render.uniform.ChunkFixUniform;
 import fi.dy.masa.litematica.render.schematic.BlockModelRendererSchematic;
 import fi.dy.masa.litematica.render.schematic.IBlockOutputSchematic;
+import fi.dy.masa.litematica.render.schematic.SchematicRenderState;
 import fi.dy.masa.litematica.world.ChunkSchematicState;
 import fi.dy.masa.litematica.world.WorldSchematic;
 
@@ -67,6 +69,10 @@ public interface IWorldSchematicRenderer
 	FluidRenderer getFluidRenderer();
 
 	EntityRenderDispatcher getEntityRenderer();
+
+	FogRenderer getFogRenderer();
+
+	SchematicRenderState getSchematicRenderState();
 
 	void setWorldAndLoadRenderers(@Nullable WorldSchematic world);
 

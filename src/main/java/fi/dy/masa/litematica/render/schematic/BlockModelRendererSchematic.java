@@ -43,7 +43,6 @@ public class BlockModelRendererSchematic
 		this.tintCache = new BlockTintCache();
 		this.useAmbientOcclusion = true;
 	    this.processor = AOProcessor.get(this.lightmap);
-		BlockModelCacheSchematic.INSTANCE.register();
     }
 
 	public static boolean shouldRenderModelSide(BlockAndTintGetter worldIn, BlockState stateIn, BlockPos posIn,

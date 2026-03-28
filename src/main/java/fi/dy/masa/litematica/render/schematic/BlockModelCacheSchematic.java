@@ -17,11 +17,15 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.client.renderer.block.model.BlockModel;
 import net.minecraft.client.renderer.block.model.BlockStateModelWrapper;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.ItemFrameRenderer;
+import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.resources.model.BlockStateDefinitions;
 import net.minecraft.client.resources.model.ModelManager;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
-import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.client.resources.model.sprite.SpriteGetter;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,10 +33,8 @@ import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 
-import fi.dy.masa.litematica.mixin.model.IMixinBlockModelSet;
-import fi.dy.masa.litematica.mixin.model.IMixinBlockStateModelSet;
-import fi.dy.masa.litematica.mixin.model.IMixinFluidStateModelSet;
-import fi.dy.masa.litematica.mixin.model.IMixinModelManager;
+import fi.dy.masa.litematica.mixin.model.*;
+import fi.dy.masa.litematica.mixin.render.IMixinGameRenderer;
 
 public class BlockModelCacheSchematic
 {
@@ -42,26 +44,30 @@ public class BlockModelCacheSchematic
 	private final ConcurrentHashMap<BlockState, BlockStateModel> blockStateModelCache;
 	private final ConcurrentHashMap<BlockState, BlockModel> blockModelCache;
 	private final ConcurrentHashMap<Fluid, FluidModel> fluidModelCache;
+	private final Minecraft mc;
 	private ModelManager modelManager;
+	private BlockModelResolver blockModelResolver;
+	private ItemModelResolver itemModelResolver;
 	private BlockStateModelSet blockStateModelSet;
-	private FluidStateModelSet fluidStateModelSet;
 	private BlockModelSet blockModelSet;
 	private BlockColors blockColors;
+	private FluidStateModelSet fluidStateModelSet;
+	private EntityModelSet entityModelSet;
+	private SpriteGetter spriteGetter;
+	private PlayerSkinRenderCache skinCache;
+
+	private BlockModelRendererSchematic blockModelRenderer;
+	private BlockEntityRenderDispatcher blockEntityRenderDispatcher;
+	private EntityRenderDispatcher entityRenderDispatcher;
+	private FluidRenderer fluidRenderer;
+	private FogRenderer fogRenderer;
 
 	private BlockModelCacheSchematic()
 	{
 		this.blockStateModelCache = new ConcurrentHashMap<>(256, 0.9f, 1);
 		this.blockModelCache = new ConcurrentHashMap<>(256, 0.9f, 1);
 		this.fluidModelCache = new ConcurrentHashMap<>(32, 0.9f, 1);
-	}
-
-	protected void register()
-	{
-		// Init / Registered
-		if (this.modelManager == null)
-		{
-			this.refresh();
-		}
+		this.mc = Minecraft.getInstance();
 	}
 
 	protected RandomSource rand()
@@ -69,24 +75,24 @@ public class BlockModelCacheSchematic
 		return RAND;
 	}
 
-	protected AtlasManager atlas()
+	protected ModelManager modelManager()
 	{
-		return ((IMixinModelManager) this.modelManager).litematica_getAtlasManager();
+		return this.modelManager;
 	}
 
-	protected PlayerSkinRenderCache skinCache()
+	protected BlockModelResolver blockModelResolver()
 	{
-		return ((IMixinModelManager) this.modelManager).litematica_getPlayerSkinRenderCache();
+		return this.blockModelResolver;
+	}
+
+	protected ItemModelResolver itemModelResolver()
+	{
+		return this.itemModelResolver;
 	}
 
 	protected BlockColors blockColors()
 	{
 		return this.blockColors;
-	}
-
-	protected ModelManager modelManager()
-	{
-		return this.modelManager;
 	}
 
 	protected FluidStateModelSet fluidStateModelSet()
@@ -96,18 +102,81 @@ public class BlockModelCacheSchematic
 
 	protected EntityModelSet entityModelSet()
 	{
-		return this.modelManager.entityModels().get();
+		return this.entityModelSet;
+	}
+
+	protected SpriteGetter spriteGetter()
+	{
+		return this.spriteGetter;
+	}
+
+	protected PlayerSkinRenderCache skinCache()
+	{
+		return this.skinCache;
+	}
+
+	protected BlockModelRendererSchematic blockModelRenderer()
+	{
+		if (this.blockModelRenderer == null)
+		{
+			this.blockModelRenderer = new BlockModelRendererSchematic();
+		}
+
+		return this.blockModelRenderer;
+	}
+
+	protected BlockEntityRenderDispatcher blockEntityRenderer()
+	{
+		if (this.blockEntityRenderDispatcher == null)
+		{
+			this.blockEntityRenderDispatcher = this.mc.getBlockEntityRenderDispatcher();
+		}
+
+		return this.blockEntityRenderDispatcher;
+	}
+
+	protected EntityRenderDispatcher entityRenderer()
+	{
+		if (this.entityRenderDispatcher == null)
+		{
+			this.entityRenderDispatcher = this.mc.getEntityRenderDispatcher();
+		}
+
+		return this.entityRenderDispatcher;
+	}
+
+	protected FluidRenderer fluidRenderer()
+	{
+		if (this.fluidRenderer == null)
+		{
+			this.fluidRenderer = new FluidRenderer(this.fluidStateModelSet);
+		}
+
+		return this.fluidRenderer;
+	}
+
+	protected FogRenderer fogRenderer()
+	{
+		if (this.fogRenderer == null)
+		{
+			this.fogRenderer = ((IMixinGameRenderer) this.mc.gameRenderer).litematica_getFogRenderer();
+		}
+
+		return this.fogRenderer;
 	}
 
 	private void refresh()
 	{
-		Minecraft mc = Minecraft.getInstance();
-//		this.blockModelResolver = ((IMixinMinecraft) this.mc).malilib_getBlockModelResolver();
-		this.modelManager = mc.getModelManager();
+		this.modelManager = this.mc.getModelManager();
+		this.blockModelResolver = ((IMixinMinecraft) this.mc).litematica_getBlockModelResolver();
+		this.itemModelResolver = ((IMixinMinecraft) this.mc).litematica_getItemModelResolver();
 		this.blockStateModelSet = this.modelManager.getBlockStateModelSet();
 		this.blockModelSet = this.modelManager.getBlockModelSet();
-		this.fluidStateModelSet = this.modelManager.getFluidStateModelSet();
 		this.blockColors = ((IMixinBlockModelSet) this.blockModelSet).litematica_getBlockColors();
+		this.fluidStateModelSet = this.modelManager.getFluidStateModelSet();
+		this.entityModelSet = this.modelManager.entityModels().get();
+		this.spriteGetter = ((IMixinModelManager) this.modelManager).litematica_getAtlasManager();
+		this.skinCache = ((IMixinModelManager) this.modelManager).litematica_getPlayerSkinRenderCache();
 
 		synchronized (this.blockStateModelCache)
 		{
@@ -128,6 +197,25 @@ public class BlockModelCacheSchematic
 		}
 	}
 
+	private void refreshRenderers()
+	{
+		this.blockModelRenderer = new BlockModelRendererSchematic();
+		this.entityRenderDispatcher = this.mc.getEntityRenderDispatcher();
+		this.blockEntityRenderDispatcher = this.mc.getBlockEntityRenderDispatcher();
+		this.fluidRenderer = new FluidRenderer(this.fluidStateModelSet);
+		this.fogRenderer = ((IMixinGameRenderer) this.mc.gameRenderer).litematica_getFogRenderer();
+	}
+
+	protected void onLoadRenderers()
+	{
+		if (this.modelManager == null)
+		{
+			this.refresh();
+		}
+
+		this.refreshRenderers();
+	}
+
 	protected void onReloadResources()
 	{
 		this.refresh();
@@ -141,6 +229,11 @@ public class BlockModelCacheSchematic
 	public int modelSize()
 	{
 		return this.blockModelCache.size();
+	}
+
+	public int fluidSize()
+	{
+		return this.fluidModelCache.size();
 	}
 
 	public BlockStateModel fetchBlockStateModel(BlockState state)
