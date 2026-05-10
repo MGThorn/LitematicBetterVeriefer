@@ -59,7 +59,7 @@ public class RenderHandler implements IRenderer
 
             // Schematic Overlay Rendering
             profiler.popPush("schematic_overlay");
-            LitematicaRenderer.getInstance().piecewiseRenderOverlay(profiler);
+            LitematicaRenderer.getInstance().piecewiseRenderOverlay(fb, profiler);
             profiler.pop();
         }
     }
@@ -81,7 +81,7 @@ public class RenderHandler implements IRenderer
 
             if (GuiUtils.getCurrentScreen() == null)
             {
-                if (ctx.mc().options.hideGui == false)
+                if (ctx.mc().gui.hud.isHidden() == false)
                 {
                     ToolHud.getInstance().renderHud(ctx);
                     profiler.popPush("overlay_hover_info");
