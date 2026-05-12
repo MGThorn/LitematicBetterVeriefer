@@ -15,6 +15,7 @@ import fi.dy.masa.malilib.util.data.ItemType;
 import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.gui.GuiSchematicVerifier;
 import fi.dy.masa.litematica.gui.GuiSchematicVerifier.BlockMismatchEntry;
+import fi.dy.masa.litematica.gui.GuiSchematicVerifier.DisplayMode;
 import fi.dy.masa.litematica.schematic.verifier.SchematicVerifier.BlockMismatch;
 import fi.dy.masa.litematica.schematic.verifier.SchematicVerifier.MismatchType;
 import fi.dy.masa.litematica.schematic.verifier.VerifierResultSorter;
@@ -115,8 +116,6 @@ public class WidgetListSchematicVerificationResults extends WidgetListBase<Block
 
     private void addEntriesForType(MismatchType type)
     {
-        String title = type.getFormattingCode() + type.getDisplayname() + TXT_RST;
-        this.listContents.add(new BlockMismatchEntry(type, title));
         List<BlockMismatch> list;
 
         if (type == MismatchType.CORRECT_STATE)
@@ -158,11 +157,40 @@ public class WidgetListSchematicVerificationResults extends WidgetListBase<Block
         }
 
         list.sort(this.sorter);
+        DisplayMode displayMode = this.guiSchematicVerifier.getDisplayMode();
+        String title = type.getFormattingCode() + type.getDisplayname() + TXT_RST;
+
+        if (displayMode == DisplayMode.SUMMARY)
+        {
+            title = StringUtils.translate("litematica.gui.label.schematic_verifier.summary_entry", title, this.getTotalCount(list), list.size());
+        }
+
+        if (displayMode != DisplayMode.COMPACT)
+        {
+            this.listContents.add(new BlockMismatchEntry(type, title));
+        }
+
+        if (displayMode == DisplayMode.SUMMARY)
+        {
+            return;
+        }
 
         for (BlockMismatch mismatch : list)
         {
             this.listContents.add(new BlockMismatchEntry(type, mismatch));
         }
+    }
+
+    private int getTotalCount(List<BlockMismatch> list)
+    {
+        int count = 0;
+
+        for (BlockMismatch mismatch : list)
+        {
+            count += mismatch.count;
+        }
+
+        return count;
     }
 
     @Override

@@ -33,6 +33,7 @@ public class GuiSchematicVerifier   extends GuiListBase<BlockMismatchEntry, Widg
     private static SchematicVerifier verifierLast;
     // static to remember the mode over GUI close/open cycles
     private static MismatchType resultMode = MismatchType.ALL;
+    private static DisplayMode displayMode = DisplayMode.DETAILED;
 
     private final SchematicPlacement placement;
     private final SchematicVerifier verifier;
@@ -81,6 +82,7 @@ public class GuiSchematicVerifier   extends GuiListBase<BlockMismatchEntry, Widg
         x += this.createButton(x, y, -1, ButtonListener.Type.STOP) + 4;
         x += this.createButton(x, y, -1, ButtonListener.Type.RESET_VERIFIER) + 4;
         x += this.createButton(x, y, -1, ButtonListener.Type.SET_LIST_TYPE) + 4;
+        x += this.createButton(x, y, -1, ButtonListener.Type.SET_DISPLAY_MODE) + 4;
         x += this.createButton(x, y, -1, ButtonListener.Type.RESET_IGNORED) + 4;
         this.createButton(x, y, -1, ButtonListener.Type.TOGGLE_INFO_HUD);
         y += 22;
@@ -215,6 +217,10 @@ public class GuiSchematicVerifier   extends GuiListBase<BlockMismatchEntry, Widg
                 break;
             }
 
+            case SET_DISPLAY_MODE:
+                label = StringUtils.translate("litematica.gui.button.schematic_verifier.display_mode", displayMode.getDisplayName());
+                break;
+
             case RESET_IGNORED:
                 label = StringUtils.translate("litematica.gui.button.schematic_verifier.reset_ignored");
                 enabled = this.verifier.getIgnoredMismatches().size() > 0;
@@ -253,9 +259,55 @@ public class GuiSchematicVerifier   extends GuiListBase<BlockMismatchEntry, Widg
         return resultMode;
     }
 
+    public DisplayMode getDisplayMode()
+    {
+        return displayMode;
+    }
+
     private void setResultMode(MismatchType type)
     {
         resultMode = type;
+    }
+
+    private void cycleDisplayMode(boolean forward)
+    {
+        displayMode = displayMode.cycle(forward);
+    }
+
+    public enum DisplayMode
+    {
+        DETAILED("litematica.gui.label.schematic_verifier.display_mode.detailed"),
+        COMPACT("litematica.gui.label.schematic_verifier.display_mode.compact"),
+        SUMMARY("litematica.gui.label.schematic_verifier.display_mode.summary");
+
+        private final String translationKey;
+
+        DisplayMode(String translationKey)
+        {
+            this.translationKey = translationKey;
+        }
+
+        public String getDisplayName()
+        {
+            return StringUtils.translate(this.translationKey);
+        }
+
+        public DisplayMode cycle(boolean forward)
+        {
+            DisplayMode[] values = values();
+            int next = this.ordinal() + (forward ? 1 : -1);
+
+            if (next < 0)
+            {
+                next = values.length - 1;
+            }
+            else if (next >= values.length)
+            {
+                next = 0;
+            }
+
+            return values[next];
+        }
     }
 
     @Override
@@ -492,6 +544,10 @@ public class GuiSchematicVerifier   extends GuiListBase<BlockMismatchEntry, Widg
                     placement.setSchematicVerifierType((BlockInfoListType) type.cycle(mouseButton == 0));
                     break;
 
+                case SET_DISPLAY_MODE:
+                    this.parent.cycleDisplayMode(mouseButton == 0);
+                    break;
+
                 case RESET_IGNORED:
                     this.parent.verifier.resetIgnoredStateMismatches();
                     break;
@@ -528,6 +584,7 @@ public class GuiSchematicVerifier   extends GuiListBase<BlockMismatchEntry, Widg
             STOP,
             RESET_VERIFIER,
             SET_LIST_TYPE,
+            SET_DISPLAY_MODE,
             RESET_IGNORED,
             TOGGLE_INFO_HUD;
         }

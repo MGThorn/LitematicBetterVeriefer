@@ -13,7 +13,6 @@ import fi.dy.masa.malilib.config.options.ConfigInteger;
 import fi.dy.masa.malilib.config.options.ConfigOptionList;
 import fi.dy.masa.malilib.interfaces.IThreadDaemonHandler;
 import fi.dy.masa.malilib.util.MathUtils;
-import fi.dy.masa.malilib.util.thread.ThreadExecutorPair;
 import fi.dy.masa.litematica.Litematica;
 import fi.dy.masa.litematica.Reference;
 import fi.dy.masa.litematica.config.Configs;
@@ -29,7 +28,7 @@ public class PlacementManagerDaemonHandler implements IThreadDaemonHandler<Place
 	private boolean useVirtual = false;
 	private final String namePrefix = Reference.MOD_NAME+" Placement Manager";
 	private int threadCount = 1;
-	private final ConcurrentHashMap<String, ThreadExecutorPair<PlacementManagerTask>> threadMap;
+	private final ConcurrentHashMap<String, Thread> threadMap;
 	private final LinkedBlockingQueue<PlacementManagerTask> queueUnload = new LinkedBlockingQueue<>();
 	private final LinkedBlockingQueue<PlacementManagerTask> queueRebuild = new LinkedBlockingQueue<>();
 	private final LinkedBlockingQueue<PlacementManagerTask> queueOther = new LinkedBlockingQueue<>();
@@ -176,7 +175,7 @@ public class PlacementManagerDaemonHandler implements IThreadDaemonHandler<Place
 
 		for (String key : keys)
 		{
-			ThreadExecutorPair<PlacementManagerTask> pair = this.threadMap.get(key);
+			Thread pair = this.threadMap.get(key);
 
 			try
 			{
@@ -194,7 +193,7 @@ public class PlacementManagerDaemonHandler implements IThreadDaemonHandler<Place
 				{
 					// Terminated
 					pair = this.threadFactory(key, this.useVirtual, new PlacementManagerDaemonExecutor());
-					pair.thread().start();
+					pair.start();
 
 					synchronized (this.threadMap)
 					{
@@ -222,7 +221,7 @@ public class PlacementManagerDaemonHandler implements IThreadDaemonHandler<Place
 
 		for (String key : keys)
 		{
-			ThreadExecutorPair<PlacementManagerTask> pair = this.threadMap.get(key);
+			Thread pair = this.threadMap.get(key);
 
 			try
 			{
@@ -403,7 +402,7 @@ public class PlacementManagerDaemonHandler implements IThreadDaemonHandler<Place
 
 			for (String key : keySet)
 			{
-				ThreadExecutorPair<PlacementManagerTask> pair = this.threadMap.get(key);
+				Thread pair = this.threadMap.get(key);
 
 				try
 				{
@@ -417,7 +416,7 @@ public class PlacementManagerDaemonHandler implements IThreadDaemonHandler<Place
 					{
 						// Terminated (Replace)
 						pair = this.threadFactory(key, this.useVirtual, new PlacementManagerDaemonExecutor());
-						pair.thread().start();
+						pair.start();
 
 						synchronized (this.threadMap)
 						{
